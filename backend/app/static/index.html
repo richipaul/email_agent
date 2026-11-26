@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ProspectAI — Autonomous AI Sales Development Representative</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2'><rect x='3' y='3' width='18' height='18' rx='4'/><path d='M8 12h8M12 8v8'/></svg>">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            bgDeep: '#07080d',
+            bgDark: '#0b0d14',
+            panelDark: '#11141c',
+            raisedDark: '#1a1e28',
+            panelBorder: 'rgba(238, 240, 245, 0.08)',
+            inkPrimary: '#eef0f5',
+            inkSecondary: '#a3a9b8',
+            inkMuted: '#7a8296',
+            cobaltAccent: '#3b82f6',
+            emeraldAccent: '#4cc38a',
+            amberAccent: '#e5a93c',
+            roseAccent: '#e5484d',
+          }
+        }
+      }
+    }
+  </script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+    :root {
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0b0d14;
+      color: #eef0f5;
+    }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .glass-panel {
+      background: #11141c;
+      border: 1px solid rgba(238, 240, 245, 0.08);
+    }
+    .glass-card {
+      background: #11141c;
+      border: 1px solid rgba(238, 240, 245, 0.08);
+      transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+    }
+    .glass-card:hover {
+      border-color: rgba(238, 240, 245, 0.16);
+      background: #141822;
+    }
+    .glass-input {
+      background: #1a1e28;
+      border: 1px solid rgba(238, 240, 245, 0.10);
+      color: #eef0f5;
+      transition: border-color 150ms var(--ease-out);
+    }
+    .glass-input:focus {
+      outline: none;
+      border-color: #3b82f6;
+    }
+    .nav-btn {
+      height: 36px;
+      border-radius: 8px;
+      color: #a3a9b8;
+      transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+    }
+    .nav-btn svg {
+      color: #7a8296;
+      stroke-width: 1.5;
+      transition: color 140ms var(--ease-out);
+    }
+    .nav-btn:hover {
+      background: rgba(238, 240, 245, 0.04);
+      color: #eef0f5;
+    }
+    .nav-btn.active {
+      background: #1a1e28;
+      color: #eef0f5;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .nav-btn.active svg {
+      color: #3b82f6;
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0d14; }
+    ::-webkit-scrollbar-thumb { background: rgba(238, 240, 245, 0.14); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(238, 240, 245, 0.25); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-blue-600 selection:text-white">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-[#07080d] sticky top-0 z-40 border-b border-white/[0.08] px-6 h-14 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-7 h-7 rounded-lg bg-[#1a1e28] border border-white/[0.08] flex items-center justify-center">
+        <svg class="w-4 h-4 text-[#3b82f6]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <div class="flex items-baseline gap-2.5">
+        <span class="font-semibold text-[16px] tracking-tight text-[#eef0f5]">ProspectAI</span>
+        <span class="text-[11px] font-mono text-[#7a8296]">v1.0</span>
+      </div>
+    </div>
+
+    <!-- Live System Status -->
+    <div class="flex items-center gap-3">
+      <div id="test-mode-badge" class="flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-medium bg-[#1a1e28] text-[#e5a93c] border border-white/[0.08]">
+        <span class="w-1.5 h-1.5 rounded-full bg-[#e5a93c]"></span>
+        <span>Safe Test Mode</span>
+      </div>
+
+      <div id="ollama-badge" class="flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-medium bg-[#1a1e28] text-[#a3a9b8] border border-white/[0.08] cursor-pointer hover:border-white/[0.16] transition-colors" onclick="switchTab('settings')">
+        <span class="w-1.5 h-1.5 rounded-full bg-[#7a8296]" id="ollama-dot"></span>
+        <span id="ollama-label">Checking AI engine</span>
+      </div>
+
+      <button onclick="switchTab('discovery')" class="flex items-center gap-2 px-3.5 h-8 rounded-lg text-xs font-medium bg-[#eef0f5] hover:bg-white text-[#0b0d14] transition-colors">
+        <i data-lucide="radar" class="w-3.5 h-3.5"></i>
+        <span>Discover leads</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Layout -->
+  <div class="flex-1 flex overflow-hidden">
+    <!-- Sidebar Navigation -->
+    <aside class="w-64 bg-[#07080d] border-r border-white/[0.08] flex flex-col justify-between p-4 flex-shrink-0">
+      <div class="space-y-1">
+        <div class="px-3 pt-1 pb-2 text-xs font-medium text-[#7a8296]">Workspace</div>
+        
+        <button onclick="switchTab('overview')" class="nav-btn w-full flex items-center gap-2.5 px-3 text-sm font-medium active" data-tab="overview">
+          <i data-lucide="layout-dashboard" class="w-4 h-4 flex-shrink-0"></i>
+          <span>Overview</span>
+        </button>
+
+        <button onclick="switchTab('leads')" class="nav-btn w-full flex items-center gap-2.5 px-3 text-sm font-medium" data-tab="leads">
+          <i data-lucide="users" class="w-4 h-4 flex-shrink-0"></i>
+          <span>Lead database</span>
+          <span id="sidebar-lead-count" class="ml-auto text-xs font-mono tabular-nums text-[#7a8296]">0</span>
+        </button>
+
+        <button onclick="switchTab('discovery')" class="nav-btn w-full flex items-center gap-2.5 px-3 text-sm font-medium" data-tab="discovery">
+          <i data-lucide="radar" class="w-4 h-4 flex-shrink-0"></i>
+          <span>Lead discovery</span>
+        </button>
+
+        <button onclick="switchTab('campaigns')" class="nav-btn w-full flex items-center gap-2.5 px-3 text-sm font-medium" data-tab="campaigns">
+          <i data-lucide="send" class="w-4 h-4 flex-shrink-0"></i>
+          <span>Campaigns</span>
+        </button>
+
+        <button onclick="switchTab('inbox')" class="nav-btn w-full flex items-center gap-2.5 px-3 text-sm font-medium" data-tab="inbox">
+          <i data-lucide="inbox" class="w-4 h-4 flex-shrink-0"></i>
+          <span>Email inbox</span>
+          <span id="sidebar-inbox-count" class="ml-auto text-xs font-mono tabular-nums text-[#7a8296]">0</span>
+        </button>
+
+        <button onclick="switchTab('interested')" class="nav-btn w-full flex items-center gap-2.5 px-3 text-sm font-medium" data-tab="interested">
+          <i data-lucide="flame" class="w-4 h-4 flex-shrink-0"></i>
+          <span>Interested</span>
+          <span id="sidebar-interested-count" class="ml-auto text-xs font-mono tabular-nums text-[#4cc38a]">0</span>
+        </button>
+
+        <div class="pt-6 pb-2 px-3 text-xs font-medium text-[#7a8296]">Agents &amp; system</div>
+
+        <button onclick="switchTab('monitor')" class="nav-btn w-full flex items-center gap-2.5 px-3 text-sm font-medium" data-tab="monitor">
+          <i data-lucide="bot" class="w-4 h-4 flex-shrink-0"></i>
+          <span>Agent monitor</span>
+        </button>
+
+        <button onclick="switchTab('settings')" class="nav-btn w-full flex items-center gap-2.5 px-3 text-sm font-medium" data-tab="settings">
+          <i data-lucide="settings" class="w-4 h-4 flex-shrink-0"></i>
+          <span>Settings</span>
+        </button>
+      </div>
+
+      <!-- Active Product Card -->
+      <div class="bg-[#11141c] border border-white/[0.08] p-3.5 rounded-xl mt-4">
+        <div class="flex items-center justify-between text-xs text-[#7a8296] mb-1">
+          <span>Active profile</span>
+          <button onclick="openProductModal()" class="text-[#3b82f6] hover:text-blue-400 transition-colors">Edit</button>
+        </div>
+        <div id="sidebar-product-name" class="font-medium text-sm text-[#eef0f5] truncate">Loading profile</div>
+        <div id="sidebar-product-vp" class="text-xs text-[#a3a9b8] line-clamp-2 mt-1">...</div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 overflow-y-auto p-8 relative max-w-[1440px]">
+
+      <!-- ================= PAGE 1: OVERVIEW ================= -->
+      <section id="tab-overview" class="space-y-8">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-2xl font-medium tracking-tight text-[#eef0f5]">Outreach overview</h1>
+            <p class="text-sm text-[#a3a9b8] mt-1">Pipeline metrics, conversion funnel, and agent activity</p>
+          </div>
+          <button onclick="loadOverviewData()" class="flex items-center gap-2 px-3.5 h-8 rounded-lg text-xs font-medium bg-[#1a1e28] hover:bg-[#222736] text-[#eef0f5] border border-white/[0.08] transition-colors">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-[#a3a9b8]"></i>
+            <span>Refresh</span>
+          </button>
+        </div>
+
+        <!-- 4 Key Metric Cards Grid (Quiet numeric telemetry) -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div class="glass-card p-5 rounded-xl">
+            <div class="text-[13px] text-[#a3a9b8]">Discovered leads</div>
+            <div id="metric-total-leads" class="text-[28px] leading-none font-medium tabular-nums text-[#eef0f5] mt-2.5">0</div>
+            <div class="text-xs text-[#7a8296] mt-2.5 tabular-nums">
+              <span id="metric-qualified-leads" class="text-[#a3a9b8] font-medium">0</span> qualified (score &ge; 50)
+            </div>
+          </div>
+
+          <div class="glass-card p-5 rounded-xl">
+            <div class="text-[13px] text-[#a3a9b8]">Emails delivered</div>
+            <div id="metric-delivered-emails" class="text-[28px] leading-none font-medium tabular-nums text-[#eef0f5] mt-2.5">0</div>
+            <div class="text-xs text-[#7a8296] mt-2.5 tabular-nums">
+              <span id="metric-sent-emails" class="text-[#a3a9b8] font-medium">0</span> total dispatched
+            </div>
+          </div>
+
+          <div class="glass-card p-5 rounded-xl">
+            <div class="text-[13px] text-[#a3a9b8]">Reply rate</div>
+            <div id="metric-reply-rate" class="text-[28px] leading-none font-medium tabular-nums text-[#eef0f5] mt-2.5">0.0%</div>
+            <div class="text-xs text-[#7a8296] mt-2.5 tabular-nums">
+              <span id="metric-total-replies" class="text-[#a3a9b8] font-medium">0</span> unique replies
+            </div>
+          </div>
+
+          <div class="glass-card p-5 rounded-xl">
+            <div class="text-[13px] text-[#a3a9b8]">Positive response</div>
+            <div id="metric-positive-rate" class="text-[28px] leading-none font-medium tabular-nums text-[#4cc38a] mt-2.5">0.0%</div>
+            <div class="text-xs text-[#7a8296] mt-2.5 tabular-nums">
+              <span id="metric-meetings" class="text-[#a3a9b8] font-medium">0</span> interested or meetings
+            </div>
+          </div>
+        </div>
+
+        <!-- Charts and Funnel Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Main Chart -->
+          <div class="lg:col-span-2 glass-panel p-6 rounded-2xl">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-bold text-base text-white">Campaign Performance Trends</h3>
+                <p class="text-xs text-slate-400">Outreach volume vs responses over the past 7 days</p>
+              </div>
+              <div class="flex items-center gap-3 text-xs">
+                <span class="flex items-center gap-1 text-slate-400"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span> Sent</span>
+                <span class="flex items-center gap-1 text-slate-400"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span> Delivered</span>
+                <span class="flex items-center gap-1 text-slate-400"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> Positive</span>
+              </div>
+            </div>
+            <div class="h-64 relative">
+              <canvas id="performanceChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Conversion Funnel -->
+          <div class="glass-panel p-6 rounded-2xl border border-white/10 flex flex-col justify-between">
+            <div>
+              <h3 class="font-bold text-base text-white mb-1">Lead Conversion Funnel</h3>
+              <p class="text-xs text-slate-400 mb-4">Progression from discovery to meeting</p>
+              <div id="funnel-container" class="space-y-3.5">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <!-- Health Summary Box -->
+            <div class="mt-4 p-3 rounded-xl bg-slate-900/60 border border-white/5 flex items-center justify-between text-xs">
+              <span class="text-slate-400">Bounce Rate: <strong id="metric-bounce-rate" class="text-slate-200">0.0%</strong></span>
+              <span class="text-slate-400">Opt-outs: <strong id="metric-opt-outs" class="text-rose-400">0</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lower Grid: Agents Health + Recent Activity -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Agent Status Pills -->
+          <div class="glass-panel p-6 rounded-2xl border border-white/10">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-base text-white">AI SDR Agents</h3>
+              <button onclick="switchTab('monitor')" class="text-xs text-cyan-400 hover:underline">Monitor All</button>
+            </div>
+            <div id="overview-agents-list" class="space-y-2.5">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+          <!-- Recent Activity Log -->
+          <div class="lg:col-span-2 glass-panel p-6 rounded-2xl border border-white/10">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-base text-white">Recent Agent Activity & Outreach Audit</h3>
+              <span class="text-xs text-slate-400">Deterministic Audit Trail</span>
+            </div>
+            <div id="overview-activity-list" class="space-y-3 max-h-72 overflow-y-auto pr-2">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 2: LEAD DATABASE ================= -->
+      <section id="tab-leads" class="hidden space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-white">Lead Database</h1>
+            <p class="text-sm text-slate-400">Filter, inspect AI research dossiers, and manage qualification scores.</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <input type="file" id="csv-file-input" class="hidden" accept=".csv" onchange="handleCSVUpload(event)">
+            <button onclick="document.getElementById('csv-file-input').click()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium glass-card hover:border-slate-400 text-slate-300">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+              <span>Import CSV</span>
+            </button>
+            <button onclick="downloadLeadsCSV()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium glass-card hover:border-slate-400 text-slate-300">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>Export CSV</span>
+            </button>
+            <button onclick="openLeadModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-600/25">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>New Lead</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="glass-panel p-4 rounded-2xl border border-white/10 flex flex-wrap items-center gap-4">
+          <div class="flex-1 min-w-[200px] relative">
+            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-3 text-slate-400"></i>
+            <input type="text" id="lead-search-input" oninput="filterLeads()" placeholder="Search company, email, contact..." class="w-full glass-input pl-9 pr-4 py-2 rounded-xl text-xs">
+          </div>
+          <div class="w-44">
+            <select id="lead-industry-filter" onchange="filterLeads()" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+              <option value="All">All Industries</option>
+              <option value="Manufacturing">Manufacturing</option>
+              <option value="Steel">Steel & Metallurgy</option>
+              <option value="Engineering">Engineering</option>
+              <option value="IoT">Technology / IoT</option>
+            </select>
+          </div>
+          <div class="w-44">
+            <select id="lead-status-filter" onchange="filterLeads()" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+              <option value="All">All Statuses</option>
+              <option value="discovered">Discovered</option>
+              <option value="researched">Researched</option>
+              <option value="qualified">Qualified</option>
+              <option value="email_generated">Draft Ready</option>
+              <option value="contacted">Contacted</option>
+              <option value="interested">Interested</option>
+              <option value="unsubscribed">Unsubscribed</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-slate-400">
+            <span>Min Score:</span>
+            <input type="number" id="lead-min-score" onchange="filterLeads()" min="0" max="100" value="0" class="w-16 glass-input px-2 py-1.5 rounded-lg text-center text-xs">
+          </div>
+        </div>
+
+        <!-- Leads Table -->
+        <div class="glass-panel rounded-2xl border border-white/10 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-white/10 text-slate-400 bg-slate-900/40">
+                  <th class="p-4">Company</th>
+                  <th class="p-4">Industry / Location</th>
+                  <th class="p-4">Contact</th>
+                  <th class="p-4">Score</th>
+                  <th class="p-4">Status</th>
+                  <th class="p-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="leads-table-body" class="divide-y divide-white/5">
+                <tr><td colspan="6" class="p-8 text-center text-slate-500">Loading prospects...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 3: LEAD DISCOVERY ================= -->
+      <section id="tab-discovery" class="hidden space-y-6">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-white">Lead Discovery Agent</h1>
+          <p class="text-sm text-slate-400">Describe your target audience. The multi-agent pipeline discovers, verifies, and qualifies businesses.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Prompt Formulation Card -->
+          <div class="glass-panel p-6 rounded-2xl border border-white/10 space-y-4">
+            <h3 class="font-bold text-base text-white flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4 text-cyan-400"></i>
+              <span>Target Audience Parameters</span>
+            </h3>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1.5">Audience Description / Search Query</label>
+              <textarea id="disc-query" rows="3" class="w-full glass-input p-3 rounded-xl text-xs" placeholder="e.g. Find manufacturing and industrial induction furnace plants in West Bengal that require electrical energy telemetry monitoring."></textarea>
+            </div>
+
+            <!-- Example Chips -->
+            <div class="space-y-1">
+              <span class="text-[11px] text-slate-500">Example Prompts:</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="setDiscoveryPrompt('Find industrial heavy engineering and forging companies in West Bengal')" class="text-[11px] px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 hover:bg-white/10 border border-white/5">Industrial Forging WB</button>
+                <button type="button" onclick="setDiscoveryPrompt('Find metal casting and fabrication plants in Howrah and Durgapur')" class="text-[11px] px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 hover:bg-white/10 border border-white/5">Casting Plants Howrah</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 pt-2">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Industry</label>
+                <input type="text" id="disc-industry" value="Manufacturing & Heavy Industry" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Geographic Location</label>
+                <input type="text" id="disc-location" value="West Bengal" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Target Decision Role</label>
+                <input type="text" id="disc-role" value="Director of Plant Operations" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Max Prospects</label>
+                <select id="disc-limit" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+                  <option value="5">5 Prospects</option>
+                  <option value="10" selected>10 Prospects</option>
+                  <option value="20">20 Prospects</option>
+                </select>
+              </div>
+            </div>
+
+            <button id="btn-launch-discovery" onclick="launchDiscoveryPipeline()" class="w-full py-3 rounded-xl font-semibold text-xs bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition">
+              <i data-lucide="play" class="w-4 h-4"></i>
+              <span>Launch Autonomous Discovery</span>
+            </button>
+          </div>
+
+          <!-- Pipeline Progress & Results -->
+          <div class="lg:col-span-2 glass-panel p-6 rounded-2xl border border-white/10 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-base text-white">Live Discovery Feed</h3>
+                <span id="discovery-status-pill" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-white/10">Idle</span>
+              </div>
+
+              <!-- Pipeline Progress Stages Bar -->
+              <div id="discovery-progress-bar" class="hidden mb-6 space-y-2">
+                <div class="flex items-center justify-between text-xs text-cyan-400 font-mono">
+                  <span id="discovery-step-text">Executing Agent Pipeline...</span>
+                  <span id="discovery-step-percent">35%</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div id="discovery-progress-inner" class="h-full bg-gradient-to-r from-blue-500 to-cyan-400 w-1/3 transition-all duration-500"></div>
+                </div>
+              </div>
+
+              <!-- Real-time Discovered Cards List -->
+              <div id="discovery-results-container" class="space-y-3 max-h-[460px] overflow-y-auto pr-2">
+                <div class="p-8 text-center text-slate-500 text-xs">
+                  Configure search parameters and launch discovery to view verified prospect dossiers.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 4: CAMPAIGN MANAGER ================= -->
+      <section id="tab-campaigns" class="hidden space-y-6">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-white">Campaign Manager</h1>
+            <p class="text-sm text-slate-400">Human-in-the-loop approvals, personalized email generator, and rate-limited outreach.</p>
+          </div>
+          <button onclick="openCampaignModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-600/25">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>Create Campaign</span>
+          </button>
+        </div>
+
+        <!-- Campaigns Cards Grid -->
+        <div id="campaigns-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div class="p-8 text-center text-slate-500 text-xs col-span-3">Loading campaigns...</div>
+        </div>
+
+        <!-- Email Drafts Review Section -->
+        <div class="glass-panel p-6 rounded-2xl border border-white/10 mt-8">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="font-bold text-base text-white">Personalized Email Drafts (Approval Gate)</h3>
+              <p class="text-xs text-slate-400">Review AI-generated cold outreach emails before any dispatch occurs.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <select id="emails-status-filter" onchange="loadEmails()" class="glass-input px-3 py-1.5 rounded-lg text-xs">
+                <option value="All">All Email Statuses</option>
+                <option value="pending_approval" selected>Pending Approval</option>
+                <option value="approved">Approved</option>
+                <option value="sent">Dispatched</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-white/10 text-slate-400 bg-slate-900/40">
+                  <th class="p-3.5">Company & Recipient</th>
+                  <th class="p-3.5">Subject Line</th>
+                  <th class="p-3.5">Status</th>
+                  <th class="p-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="emails-table-body" class="divide-y divide-white/5">
+                <tr><td colspan="4" class="p-6 text-center text-slate-500">No emails currently drafted. Generate drafts from a campaign above.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 5: SMART EMAIL INBOX ================= -->
+      <section id="tab-inbox" class="hidden space-y-6">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-white">Smart Email Conversation Inbox</h1>
+            <p class="text-sm text-slate-400">Contextual reply understanding, automated 10-category classification, and reply approvals.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="syncGmailInbox()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>Sync Gmail Inbox & Auto-Reply</span>
+            </button>
+            <button onclick="openSimulateInboundModal()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-purple-600/20 text-purple-300 border border-purple-500/30 hover:bg-purple-600/30 transition">
+              <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
+              <span>Simulate Inbound Reply</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[640px]">
+          <!-- Conversation Threads List -->
+          <div class="glass-panel rounded-2xl border border-white/10 flex flex-col overflow-hidden">
+            <div class="p-4 border-b border-white/10 bg-slate-900/40">
+              <input type="text" placeholder="Filter conversations..." class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+            </div>
+            <div id="conversations-list" class="flex-1 overflow-y-auto divide-y divide-white/5">
+              <div class="p-6 text-center text-slate-500 text-xs">No active conversations. Dispatch a campaign and simulate an inbound reply to test.</div>
+            </div>
+          </div>
+
+          <!-- Active Thread View -->
+          <div id="thread-view-container" class="lg:col-span-2 glass-panel rounded-2xl border border-white/10 flex flex-col overflow-hidden">
+            <div class="p-12 text-center text-slate-500 text-xs flex flex-col items-center justify-center h-full">
+              <i data-lucide="mail" class="w-8 h-8 text-slate-600 mb-2"></i>
+              <span>Select a conversation from the left to view thread history and draft replies.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 6: INTERESTED LEADS ================= -->
+      <section id="tab-interested" class="hidden space-y-6">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-white">High-Intent & Interested Opportunities</h1>
+          <p class="text-sm text-slate-400">Prospects classified by AI as "Interested" or "Meeting Requested". Ready for executive engagement.</p>
+        </div>
+
+        <div id="interested-leads-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div class="p-8 text-center text-slate-500 text-xs col-span-3">Loading converted prospects...</div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 7: AI AGENT MONITOR ================= -->
+      <section id="tab-monitor" class="hidden space-y-6">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-white">AI SDR Agent Monitor</h1>
+            <p class="text-sm text-slate-400">Real-time status, lifecycle execution, and audit log for all 7 specialized agents.</p>
+          </div>
+          <button onclick="loadAgentsMonitor()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium glass-card hover:border-cyan-500/50 text-slate-300">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Refresh Agents</span>
+          </button>
+        </div>
+
+        <!-- 7 Specialized Agents Cards Grid -->
+        <div id="agents-monitor-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <!-- Dynamically populated -->
+        </div>
+
+        <!-- Audit Log Table -->
+        <div class="glass-panel p-6 rounded-2xl border border-white/10 mt-8">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-base text-white">Agent Execution Logs</h3>
+            <select id="agent-log-filter" onchange="loadAgentLogs()" class="glass-input px-3 py-1.5 rounded-lg text-xs">
+              <option value="All">All Agents</option>
+              <option value="Lead Discovery">Lead Discovery Agent</option>
+              <option value="Company Research">Company Research Agent</option>
+              <option value="Lead Qualification">Lead Qualification Agent</option>
+              <option value="Email Generation">Email Generation Agent</option>
+              <option value="Email Outreach">Email Outreach Agent</option>
+              <option value="Reply Management">Reply Management Agent</option>
+              <option value="Follow-up">Follow-up Agent</option>
+            </select>
+          </div>
+          <div class="overflow-x-auto max-h-96">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-white/10 text-slate-400 bg-slate-900/40">
+                  <th class="p-3.5">Timestamp</th>
+                  <th class="p-3.5">Agent</th>
+                  <th class="p-3.5">Action</th>
+                  <th class="p-3.5">Status</th>
+                  <th class="p-3.5">Details</th>
+                </tr>
+              </thead>
+              <tbody id="agent-logs-table-body" class="divide-y divide-white/5">
+                <tr><td colspan="5" class="p-6 text-center text-slate-500">Loading audit trail...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 8: SETTINGS ================= -->
+      <section id="tab-settings" class="hidden space-y-6">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-white">Settings & Provider Integrations</h1>
+          <p class="text-sm text-slate-400">Configure local Ollama, safety limits, suppression list, and email credentials.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- AI & LLM Engine -->
+          <div class="glass-panel p-6 rounded-2xl border border-white/10 space-y-4">
+            <h3 class="font-bold text-base text-white flex items-center gap-2">
+              <i data-lucide="cpu" class="w-4 h-4 text-cyan-400"></i>
+              <span>Local AI Engine (Ollama)</span>
+            </h3>
+
+            <div class="p-3.5 rounded-xl bg-slate-900/60 border border-white/5 text-xs space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400">Local API Endpoint:</span>
+                <span id="settings-ollama-url" class="font-mono text-cyan-300">http://localhost:11434</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400">Target Model:</span>
+                <span id="settings-ollama-model" class="font-mono text-slate-200">qwen3:1.7b</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400">Connection Health:</span>
+                <span id="settings-ollama-status" class="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/20 text-amber-300">Checking...</span>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Update Model Name</label>
+              <input type="text" id="input-ollama-model" value="qwen3:1.7b" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-mono">
+            </div>
+
+            <button onclick="saveAISettings()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white">Save AI Config</button>
+          </div>
+
+          <!-- Outreach Safety Controls -->
+          <div class="glass-panel p-6 rounded-2xl border border-white/10 space-y-4">
+            <h3 class="font-bold text-base text-white flex items-center gap-2">
+              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+              <span>Outreach Safety & Rate Limits</span>
+            </h3>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">Daily Sending Limit</label>
+                <input type="number" id="input-daily-limit" value="20" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">Min Days Between Follow-ups</label>
+                <input type="number" id="input-min-days" value="3" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">Max Follow-ups Per Lead</label>
+                <input type="number" id="input-max-followups" value="2" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">Email Provider</label>
+                <select id="input-email-provider" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+                  <option value="test_mode">Safe Test Mode (Simulated)</option>
+                  <option value="smtp" selected>Gmail / Custom SMTP</option>
+                  <option value="resend">Resend API</option>
+                  <option value="gmail">Gmail OAuth 2.0</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/50 border border-white/10">
+              <div>
+                <div class="text-xs font-semibold text-white">Safe Test Mode</div>
+                <div class="text-[11px] text-slate-400">When enabled, emails are simulated instead of sent live.</div>
+              </div>
+              <input type="checkbox" id="input-safe-test-mode" checked class="w-4 h-4 accent-emerald-500 cursor-pointer">
+            </div>
+
+            <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/50 border border-white/10">
+              <div>
+                <div class="text-xs font-semibold text-white">Auto-Reply to Positive & Info Replies</div>
+                <div class="text-[11px] text-slate-400">Automatically sends polite, executive-style replies to interested/info responses (never to opt-outs/rejections).</div>
+              </div>
+              <input type="checkbox" id="input-auto-reply" checked class="w-4 h-4 accent-emerald-500 cursor-pointer">
+            </div>
+
+            <div class="border-t border-white/10 pt-3 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-slate-200">SMTP / Gmail Sender Settings</span>
+                <span id="smtp-status-badge" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400">Not verified</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <div class="col-span-2">
+                  <label class="block text-[11px] text-slate-400 mb-1">SMTP Host</label>
+                  <input type="text" id="input-smtp-host" placeholder="smtp.gmail.com" class="w-full glass-input px-3 py-1.5 rounded-xl text-xs">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">Port</label>
+                  <input type="number" id="input-smtp-port" value="587" class="w-full glass-input px-3 py-1.5 rounded-xl text-xs">
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">SMTP Username (Gmail)</label>
+                  <input type="email" id="input-smtp-user" placeholder="antrix.ai.18@gmail.com" class="w-full glass-input px-3 py-1.5 rounded-xl text-xs">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">From Email</label>
+                  <input type="email" id="input-smtp-from" placeholder="antrix.ai.18@gmail.com" class="w-full glass-input px-3 py-1.5 rounded-xl text-xs">
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Google App Password (16 chars)</label>
+                <input type="password" id="input-smtp-password" placeholder="Leave blank to keep existing password" class="w-full glass-input px-3 py-1.5 rounded-xl text-xs">
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button onclick="saveOutreachSettings()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Save Safety & Email Rules</button>
+              <button onclick="testSmtpConnection()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/30">Test SMTP Login</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Global Suppression List Manager -->
+        <div class="glass-panel p-6 rounded-2xl border border-white/10 space-y-4 mt-8">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-bold text-base text-white">Global Suppression List (Opt-outs & Blocks)</h3>
+              <p class="text-xs text-slate-400">Addresses in this list will never receive automated marketing or cold outreach.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="email" id="input-suppress-email" placeholder="email@example.com" class="glass-input px-3 py-1.5 rounded-lg text-xs w-60">
+              <button onclick="addSuppressedEmail()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600/30 text-rose-300 border border-rose-500/30 hover:bg-rose-600/40">Block Email</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto max-h-60">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-white/10 text-slate-400 bg-slate-900/40">
+                  <th class="p-3">Blocked Email</th>
+                  <th class="p-3">Reason</th>
+                  <th class="p-3">Added Date</th>
+                  <th class="p-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="suppression-table-body" class="divide-y divide-white/5">
+                <tr><td colspan="4" class="p-4 text-center text-slate-500">No emails currently suppressed.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ================= MODALS ================= -->
+
+  <!-- Modal: View Company Research Dossier -->
+  <div id="dossier-modal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="glass-panel w-full max-w-2xl rounded-2xl p-6 border border-white/15 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h3 id="dossier-company-name" class="font-bold text-lg text-white">Company Dossier</h3>
+          <p id="dossier-meta" class="text-xs text-cyan-400">Manufacturing &bull; Kolkata</p>
+        </div>
+        <button onclick="closeModal('dossier-modal')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div>
+        <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">Executive Summary</h4>
+        <p id="dossier-summary" class="text-xs text-slate-300 leading-relaxed bg-slate-900/60 p-3 rounded-xl border border-white/5"></p>
+      </div>
+      <div>
+        <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">Identified Operational Pain Points</h4>
+        <ul id="dossier-pain-points" class="text-xs text-slate-300 space-y-1.5 list-disc list-inside bg-slate-900/60 p-3 rounded-xl border border-white/5"></ul>
+      </div>
+      <div>
+        <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">Qualification Explanation</h4>
+        <p id="dossier-qualification-reason" class="text-xs text-slate-300 bg-slate-900/60 p-3 rounded-xl border border-white/5"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Preview / Edit Email Draft -->
+  <div id="email-preview-modal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="glass-panel w-full max-w-2xl rounded-2xl p-6 border border-white/15 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h3 class="font-bold text-lg text-white">Review Outreach Draft</h3>
+          <p id="preview-email-recipient" class="text-xs text-slate-400"></p>
+        </div>
+        <button onclick="closeModal('email-preview-modal')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Subject</label>
+        <input type="text" id="preview-email-subject" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-medium">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Email Body</label>
+        <textarea id="preview-email-body" rows="8" class="w-full glass-input p-3 rounded-xl text-xs leading-relaxed font-sans"></textarea>
+      </div>
+      <input type="hidden" id="preview-email-id">
+      <div class="flex items-center justify-between pt-2">
+        <button onclick="rejectEmailDraft()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30">Reject Draft</button>
+        <div class="flex items-center gap-2">
+          <button onclick="saveAndApproveDraft()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white">Approve for Dispatch</button>
+          <button onclick="sendDraftDirectly()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Approve & Send Now</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Simulate Inbound Reply -->
+  <div id="simulate-modal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="glass-panel w-full max-w-md rounded-2xl p-6 border border-white/15 space-y-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <h3 class="font-bold text-base text-white">Simulate Inbound Prospect Reply</h3>
+        <button onclick="closeModal('simulate-modal')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Select Active Conversation</label>
+        <select id="simulate-conv-select" class="w-full glass-input px-3 py-2 rounded-xl text-xs"></select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Preset Reply Scenario</label>
+        <select id="simulate-preset-select" onchange="applySimulatePreset()" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+          <option value="custom">-- Custom Message --</option>
+          <option value="interested" selected>Positive / Meeting Request ("Let's set up a call next Tuesday")</option>
+          <option value="info">Asking for Information ("Can you send over product datasheet & pricing?")</option>
+          <option value="not_interested">Polite Decline ("Not currently a priority for our plant")</option>
+          <option value="unsubscribe">Opt-out / Unsubscribe ("Please unsubscribe me from this list")</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Inbound Message Body</label>
+        <textarea id="simulate-body" rows="4" class="w-full glass-input p-3 rounded-xl text-xs"></textarea>
+      </div>
+      <button onclick="submitInboundSimulation()" class="w-full py-2.5 rounded-xl font-semibold text-xs bg-purple-600 hover:bg-purple-500 text-white transition">
+        Process with Reply Management Agent
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Create Campaign -->
+  <div id="campaign-modal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="glass-panel w-full max-w-lg rounded-2xl p-6 border border-white/15 space-y-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <h3 class="font-bold text-base text-white">Create New Outreach Campaign</h3>
+        <button onclick="closeModal('campaign-modal')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Campaign Name</label>
+        <input type="text" id="new-camp-name" placeholder="e.g. WB Steel Metallurgy Outreach Q1" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Associated Product</label>
+        <select id="new-camp-product" class="w-full glass-input px-3 py-2 rounded-xl text-xs"></select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Target Description & Value Hook</label>
+        <textarea id="new-camp-target" rows="3" placeholder="Targeting Plant Operations Heads at heavy fabrication plants..." class="w-full glass-input p-3 rounded-xl text-xs"></textarea>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Daily Limit</label>
+          <input type="number" id="new-camp-limit" value="20" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Min Lead Score Threshold</label>
+          <input type="number" id="new-camp-score" value="60" min="0" max="100" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+        </div>
+      </div>
+      <button onclick="submitNewCampaign()" class="w-full py-2.5 rounded-xl font-semibold text-xs bg-blue-600 hover:bg-blue-500 text-white transition">
+        Create Campaign
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Product Edit -->
+  <div id="product-modal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="glass-panel w-full max-w-lg rounded-2xl p-6 border border-white/15 space-y-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <h3 class="font-bold text-base text-white">Configure Product Offering</h3>
+        <button onclick="closeModal('product-modal')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Product Name</label>
+        <input type="text" id="prod-modal-name" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Description</label>
+        <textarea id="prod-modal-desc" rows="3" class="w-full glass-input p-3 rounded-xl text-xs"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Core Value Proposition</label>
+        <textarea id="prod-modal-vp" rows="2" class="w-full glass-input p-3 rounded-xl text-xs"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Target Industries (Comma-separated)</label>
+        <input type="text" id="prod-modal-industries" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+      </div>
+      <input type="hidden" id="prod-modal-id">
+      <button onclick="submitProductSave()" class="w-full py-2.5 rounded-xl font-semibold text-xs bg-cyan-600 hover:bg-cyan-500 text-white transition">
+        Save Product Details
+      </button>
+    </div>
+  </div>
+
+  <!-- Core Dashboard Application Script -->
+  <script src="/static/app.js"></script>
+</body>
+</html>
