@@ -5,6 +5,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.lead import Lead
+from app.models.campaign import Campaign
 from app.models.conversation import Conversation, Message
 from app.models.suppression import SuppressionList
 from app.models.audit import AgentLog, CampaignEvent
@@ -52,17 +53,51 @@ def _build_executive_sample_reply(
     industry: str,
     incoming_text: str,
     classification: str,
+    campaign_name: str = "",
 ) -> str:
     """
-    Analyzes corporate HR / PR / partner-manager cues in the reply and crafts a
-    polite, catchy, deal-advancing response tailored to securing sample units.
+    Analyzes corporate HR / PR / business-owner cues in the reply and crafts a
+    polite, catchy, deal-advancing response tailored to the campaign's exact goal:
+    - Website & 24/7 WhatsApp/Calling AI Agents (Richi Paul)
+    - Free Microcontroller / Dev Board Samples
+    - Free Review Laptops
     """
     lower = incoming_text.lower()
+    camp_lower = (campaign_name or "").lower()
+    is_web_ai_deal = any(k in camp_lower for k in ("richi paul", "website", "web", "automation"))
     is_hardware_board = any(
-        k in (industry or "").lower()
+        k in (industry or "").lower() or k in camp_lower
         for k in ("microcontroller", "semiconductor", "electronics", "open-source", "iot", "hardware")
     )
     item_label = "sample development board" if is_hardware_board else "review / evaluation unit"
+
+    if is_web_ai_deal and classification in SAFE_AUTO_REPLY_CATEGORIES:
+        if any(k in lower for k in ["price", "cost", "budget", "quote", "charge", "how much"]):
+            return (
+                f"Hi {company} team,\n\n"
+                f"Thank you for getting back to me! Pricing depends on whether you want a fast modern website, "
+                f"a 24/7 WhatsApp/customer-support AI agent (that replies automatically when you're unavailable), or both together.\n\n"
+                f"I keep things simple and affordable for growing businesses. Could you share 1-2 lines on what you'd like to improve first "
+                f"(website, WhatsApp auto-replies, or booking automation) so I can send a clear, no-obligation outline?\n\n"
+                f"Best regards,\nRichi Paul\nWebsite Developer | AI Automation Builder\nantrix.ai.18@gmail.com"
+            )
+        if any(k in lower for k in ["call", "meeting", "schedule", "time", "chat", "talk", "demo", "ideas", "yes", "sure", "interested"]):
+            return (
+                f"Hi {company} team,\n\n"
+                f"That's great to hear — thank you for replying!\n\n"
+                f"I'd be happy to show you a quick, practical walkthrough of how a modernized website and a 24/7 AI assistant "
+                f"(handling WhatsApp messages, customer questions, and bookings automatically when your team is away) would look for {company}.\n\n"
+                f"What day or time works best for a brief 10-minute chat, or would you prefer I send over 2-3 tailored ideas right here by email first?\n\n"
+                f"Best regards,\nRichi Paul\nWebsite Developer | AI Automation Builder\nantrix.ai.18@gmail.com"
+            )
+        return (
+            f"Hi {company} team,\n\n"
+            f"Thank you so much for your reply!\n\n"
+            f"To share briefly: I help businesses like {company} launch clean, high-converting websites and custom AI agents "
+            f"that automatically answer customer inquiries on your site or WhatsApp 24/7 when you're busy or closed.\n\n"
+            f"Would you like me to put together 2 quick, tailored ideas for {company} to review?\n\n"
+            f"Best regards,\nRichi Paul\nWebsite Developer | AI Automation Builder\nantrix.ai.18@gmail.com"
+        )
 
     if classification == "unsubscribe_request":
         return (
@@ -166,8 +201,10 @@ class ReplyManagementAgent:
             raise ValueError(f"Conversation {conversation_id} not found")
 
         lead = (await db.execute(select(Lead).where(Lead.id == conversation.lead_id))).scalar_one_or_none()
+        campaign = (await db.execute(select(Campaign).where(Campaign.id == conversation.campaign_id))).scalar_one_or_none()
         lead_company = lead.company_name if lead else "Unknown"
         lead_industry = lead.industry if lead else ""
+        campaign_name = campaign.campaign_name if campaign else ""
 
         log_entry = AgentLog(
             agent_name=self.name,
@@ -287,6 +324,7 @@ class ReplyManagementAgent:
                 industry=lead_industry,
                 incoming_text=incoming_text,
                 classification=classification,
+                campaign_name=campaign_name,
             )
 
         now = datetime.now(timezone.utc)

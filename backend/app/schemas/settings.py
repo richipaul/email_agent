@@ -19,6 +19,8 @@ class SettingsUpdate(BaseModel):
     ollama_model: Optional[str] = None
     safe_test_mode: Optional[bool] = None
     auto_reply_enabled: Optional[bool] = None
+    autopilot_enabled: Optional[bool] = None
+    autopilot_hour: Optional[int] = None
     default_daily_limit: Optional[int] = None
     max_follow_ups_per_lead: Optional[int] = None
     min_follow_up_days: Optional[int] = None

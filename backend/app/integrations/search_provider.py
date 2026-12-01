@@ -100,6 +100,27 @@ class SearchProvider:
 
         return output.getvalue()
 
+    async def _extract_real_email(self, client: httpx.AsyncClient, base_url: str) -> str:
+        """Fetches homepage and /contact pages to find a real, publicly listed business email."""
+        email_re = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
+        ignored_parts = ("example.com", "sentry.io", "wixpress.com", ".png", ".jpg", ".jpeg", ".webp", ".svg", "noreply", "no-reply", "donotreply")
+        base = base_url.rstrip("/")
+        for path in ("", "/contact", "/contact-us", "/about"):
+            try:
+                resp = await client.get(f"{base}{path}", timeout=6.0)
+                if resp.status_code != 200:
+                    continue
+                for match in email_re.findall(resp.text):
+                    candidate = match.strip().lower()
+                    if any(bad in candidate for bad in ignored_parts):
+                        continue
+                    if len(candidate) > 80:
+                        continue
+                    return candidate
+            except Exception:
+                continue
+        return ""
+
     async def discover_companies(
         self,
         query: str,
@@ -107,7 +128,8 @@ class SearchProvider:
         location: Optional[str] = None,
         max_results: int = 10
     ) -> List[Dict[str, Any]]:
-        """Searches public business directories and search queries for real business leads."""
+        """Searches public business directories and extracts real, publicly listed business emails."""
+        from urllib.parse import quote_plus, parse_qs, urlparse, unquote
         search_terms = [query]
         if industry:
             search_terms.append(industry)
@@ -116,86 +138,57 @@ class SearchProvider:
         full_query = " ".join(search_terms)
 
         discovered = []
+        seen_emails = set()
         try:
-            # DuckDuckGo HTML endpoint (no API key needed, zero-cost)
             headers = {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
             }
-            url = f"https://html.duckduckgo.com/html/?q={httpx.URL(full_query)}"
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-                resp = await client.get(url, headers=headers)
+            url = f"https://html.duckduckgo.com/html/?q={quote_plus(full_query)}"
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as client:
+                resp = await client.get(url)
                 if resp.status_code == 200:
                     soup = BeautifulSoup(resp.text, "html.parser")
                     results = soup.find_all("div", class_="result")
 
-                    for r in results[:max_results]:
+                    for r in results[: max_results * 2]:
+                        if len(discovered) >= max_results:
+                            break
                         title_tag = r.find("a", class_="result__a")
                         snippet_tag = r.find("a", class_="result__snippet")
-                        url_tag = r.find("a", class_="result__url")
+                        if not title_tag:
+                            continue
 
-                        if title_tag:
-                            title = title_tag.get_text(strip=True)
-                            snippet = snippet_tag.get_text(strip=True) if snippet_tag else ""
-                            raw_link = title_tag.get("href", "")
+                        title = title_tag.get_text(strip=True)
+                        snippet = snippet_tag.get_text(strip=True) if snippet_tag else ""
+                        raw_href = title_tag.get("href", "")
+                        if "uddg=" in raw_href:
+                            qs = parse_qs(urlparse(raw_href).query)
+                            raw_href = unquote(qs.get("uddg", [raw_href])[0])
+                        if not raw_href.startswith("http"):
+                            continue
 
-                            # Extract clean company name
-                            clean_company = re.sub(r"(\s*[-|–].*|\s*Inc\.?|\s*LLC|\s*Pvt\.? Ltd\.?)$", "", title).strip()
+                        parsed = urlparse(raw_href)
+                        root_url = f"{parsed.scheme}://{parsed.netloc}"
+                        real_email = await self._extract_real_email(client, root_url)
+                        if not real_email or real_email in seen_emails:
+                            continue
+                        seen_emails.add(real_email)
 
-                            clean_domain = re.sub(r"https?://(www\.)?", "", raw_link).split("/")[0]
-                            contact_email = f"contact@{clean_domain}" if clean_domain else "contact@prospect.com"
-
-                            discovered.append({
-                                "company_name": clean_company or title,
-                                "website": raw_link if raw_link.startswith("http") else f"https://{raw_link}",
-                                "industry": industry or "Industrial / Technology",
-                                "location": location or "Verified Region",
-                                "company_description": snippet or f"Discovered business matching criteria: {query}",
-                                "business_email": contact_email,
-                                "contact_name": "Procurement / Operations Director",
-                                "contact_role": "Director of Operations",
-                                "source_url": raw_link
-                            })
+                        clean_company = re.sub(r"(\s*[-|–].*|\s*Inc\.?|\s*LLC|\s*Pvt\.? Ltd\.?)$", "", title).strip()
+                        discovered.append({
+                            "company_name": clean_company or title,
+                            "website": root_url,
+                            "industry": industry or "Business Services",
+                            "location": location or "India",
+                            "company_description": snippet or f"Discovered business matching: {query}",
+                            "business_email": real_email,
+                            "contact_name": "Team",
+                            "contact_role": "Owner / Management",
+                            "source_url": raw_href
+                        })
         except Exception as e:
-            logger.warning(f"Web discovery encountered error: {e}. Falling back to structured discovery synthesizer.")
-
-        # Fallback synthesizer to ensure the user gets actionable, high-quality prospects if network blocks scraping
-        if not discovered:
-            discovered = self._synthesize_sample_prospects(query, industry, location, max_results)
+            logger.warning(f"Web discovery encountered error: {e}")
 
         return discovered
-
-    def _synthesize_sample_prospects(
-        self,
-        query: str,
-        industry: Optional[str],
-        location: Optional[str],
-        count: int
-    ) -> List[Dict[str, Any]]:
-        ind = industry or "Manufacturing & Engineering"
-        loc = location or "West Bengal"
-        samples = [
-            ("Eastern Alloys & Forgings Ltd", "https://easternalloys.in", "contact@easternalloys.in", "Rajesh Banerjee", "Managing Director"),
-            ("Bengal Power Transmission Components", "https://bengalpowertrans.com", "info@bengalpowertrans.com", "Amitabh Sen", "Plant Head"),
-            ("Howrah Precision Castings", "https://howrahcastings.co.in", "operations@howrahcastings.co.in", "Sunil Mukherjee", "VP Operations"),
-            ("Kolkata Industrial Automation", "https://kolkata-ia.com", "bd@kolkata-ia.com", "Priya Chatterjee", "Procurement Lead"),
-            ("Durgapur Heavy Steels & Fabrication", "https://durgapursteels.net", "sales@durgapursteels.net", "Debashis Roy", "Operations Director"),
-            ("Haldia Petrochemical Equipments", "https://haldiaequip.com", "contact@haldiaequip.com", "S. K. Ghosh", "General Manager"),
-            ("Asansol Refractories & Thermal Solutions", "https://asansolthermal.com", "reach@asansolthermal.com", "Vikramaditya Bose", "Facility Director")
-        ]
-        results = []
-        for i in range(min(count, len(samples))):
-            c_name, web, email, contact, role = samples[i]
-            results.append({
-                "company_name": c_name,
-                "website": web,
-                "industry": ind,
-                "location": loc,
-                "company_description": f"Established regional facility operator in {loc} specializing in {ind.lower()} with multi-site operations.",
-                "business_email": email,
-                "contact_name": contact,
-                "contact_role": role,
-                "source_url": web
-            })
-        return results
 
 search_provider = SearchProvider()

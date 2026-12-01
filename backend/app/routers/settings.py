@@ -46,6 +46,8 @@ async def get_system_settings():
         "ollama_model": settings.OLLAMA_MODEL,
         "safe_test_mode": settings.SAFE_TEST_MODE,
         "auto_reply_enabled": settings.AUTO_REPLY_ENABLED,
+        "autopilot_enabled": settings.AUTOPILOT_ENABLED,
+        "autopilot_hour": settings.AUTOPILOT_HOUR,
         "default_daily_limit": settings.DEFAULT_DAILY_LIMIT,
         "max_follow_ups_per_lead": settings.MAX_FOLLOW_UPS_PER_LEAD,
         "min_follow_up_days": settings.MIN_FOLLOW_UP_DAYS,
@@ -78,6 +80,12 @@ async def update_system_settings(payload: SettingsUpdate):
     if payload.auto_reply_enabled is not None:
         settings.AUTO_REPLY_ENABLED = payload.auto_reply_enabled
         env_updates["AUTO_REPLY_ENABLED"] = "true" if payload.auto_reply_enabled else "false"
+    if payload.autopilot_enabled is not None:
+        settings.AUTOPILOT_ENABLED = payload.autopilot_enabled
+        env_updates["AUTOPILOT_ENABLED"] = "true" if payload.autopilot_enabled else "false"
+    if payload.autopilot_hour is not None:
+        settings.AUTOPILOT_HOUR = payload.autopilot_hour
+        env_updates["AUTOPILOT_HOUR"] = str(payload.autopilot_hour)
     if payload.default_daily_limit is not None:
         settings.DEFAULT_DAILY_LIMIT = payload.default_daily_limit
         env_updates["DEFAULT_DAILY_LIMIT"] = str(payload.default_daily_limit)

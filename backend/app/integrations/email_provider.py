@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import smtplib
+import subprocess
 import uuid
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
@@ -20,6 +21,37 @@ class EmailSendingResult:
 
 class EmailProviderService:
     """Unified email dispatching abstraction supporting Test Mode, Resend, and SMTP (including Gmail SMTP)."""
+
+    def _check_mx_sync(self, domain: str) -> EmailSendingResult:
+        try:
+            proc = subprocess.run(
+                ["nslookup", "-type=MX", domain],
+                capture_output=True,
+                text=True,
+                timeout=8,
+            )
+            combined = f"{proc.stdout}\n{proc.stderr}".lower()
+            if "servfail" in combined or "non-existent domain" in combined or "nxdomain" in combined:
+                return EmailSendingResult(
+                    success=False,
+                    error=f"DNS MX lookup failed for '{domain}' (SERVFAIL / NXDOMAIN). Email would bounce."
+                )
+            if "mail exchanger" not in combined and "mx" not in combined:
+                return EmailSendingResult(
+                    success=False,
+                    error=f"No MX mail server records found for '{domain}'."
+                )
+            return EmailSendingResult(success=True, message_id="mx-ok")
+        except Exception as e:
+            logger.warning(f"MX check skipped for {domain}: {e}")
+            return EmailSendingResult(success=True, message_id="mx-skipped")
+
+    async def verify_mx_record(self, email_address: str) -> EmailSendingResult:
+        """Verifies that the recipient domain has a valid MX record before live sending."""
+        if "@" not in email_address:
+            return EmailSendingResult(success=False, error="Invalid email format")
+        domain = email_address.rsplit("@", 1)[1].strip().lower()
+        return await asyncio.to_thread(self._check_mx_sync, domain)
 
     def _send_smtp_sync(self, msg: EmailMessage, host: str, port: int, user: str, password: str) -> None:
         if port == 465:

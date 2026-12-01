@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
@@ -37,14 +37,77 @@ class EmailOutreachAgent:
 
         # Check suppression list
         suppressed = (await db.execute(
-            select(SuppressionList).where(SuppressionList.email_address == lead.business_email.lower())
-        )).scalar_one_or_none()
+            select(SuppressionList).where(SuppressionList.email_address == lead.business_email.lower()).limit(1)
+        )).scalars().first()
         if suppressed:
             email_record.sending_status = "rejected"
             email_record.error_message = f"Email address is in suppression list (Reason: {suppressed.reason})"
             lead.lead_status = "unsubscribed"
             await db.commit()
             return email_record
+
+        # Prevent duplicate sends for the same campaign + lead + email_type
+        already_sent = (await db.execute(
+            select(Email).where(
+                Email.campaign_id == email_record.campaign_id,
+                Email.lead_id == email_record.lead_id,
+                Email.email_type == email_record.email_type,
+                Email.id != email_record.id,
+                Email.sending_status.in_(["sent", "sending"]),
+            ).limit(1)
+        )).scalars().first()
+        if already_sent:
+            email_record.sending_status = "rejected"
+            email_record.error_message = "Duplicate send prevented: this lead already received this campaign email."
+            await db.commit()
+            return email_record
+
+        # Cross-campaign 14-day cooldown for initial outreach to the same email address
+        if email_record.email_type == "initial_outreach" and not settings.SAFE_TEST_MODE:
+            cooldown_since = datetime.now(timezone.utc) - timedelta(days=14)
+            recent_other = (await db.execute(
+                select(Email)
+                .join(Lead, Lead.id == Email.lead_id)
+                .where(
+                    Lead.business_email == lead.business_email.lower(),
+                    Email.id != email_record.id,
+                    Email.sending_status == "sent",
+                    Email.sent_at >= cooldown_since,
+                )
+                .limit(1)
+            )).scalars().first()
+            if recent_other:
+                email_record.sending_status = "rejected"
+                email_record.error_message = "Cross-campaign cooldown: this address was already contacted within the last 14 days."
+                await db.commit()
+                return email_record
+
+        # Pre-flight DNS MX check in live mode so broken domains don't bounce in Gmail
+        if not settings.SAFE_TEST_MODE and settings.EMAIL_PROVIDER != "test_mode":
+            mx_res = await email_provider_service.verify_mx_record(lead.business_email)
+            if not mx_res.success:
+                email_record.sending_status = "failed"
+                email_record.error_message = mx_res.error
+                lead.lead_status = "bounced"
+                db.add(CampaignEvent(
+                    campaign_id=email_record.campaign_id,
+                    lead_id=lead.id,
+                    event_type="email_bounced",
+                    event_details=mx_res.error or "DNS MX check failed"
+                ))
+                db.add(AgentLog(
+                    agent_name=self.name,
+                    action=f"Blocked send to {lead.business_email} (invalid MX)",
+                    status="failed",
+                    details=mx_res.error
+                ))
+                await db.commit()
+                await db.refresh(email_record)
+                return email_record
+
+        # Atomically lock status as 'sending' before network I/O to prevent concurrent double-sends
+        email_record.sending_status = "sending"
+        await db.commit()
 
         # Dispatch via provider
         res = await email_provider_service.send_email(

@@ -631,6 +631,24 @@ async function approveAllCampaignEmails(id) {
   }
 }
 
+async function runAutopilotNow() {
+  showToast("Autopilot cycle started: generating, rating, approving & dispatching...", "info");
+  try {
+    const res = await fetch(`${API_BASE}/api/agents/autopilot/run`, { method: "POST" });
+    const data = await res.json();
+    if (res.ok) {
+      showToast(`Autopilot finished: ${data.total_generated || 0} drafted, ${data.total_dispatched || 0} dispatched.`, "success");
+      loadCampaigns();
+      loadEmailQueue();
+      loadOverviewData();
+    } else {
+      showToast("Autopilot error: " + (data.detail || "Unknown error"), "error");
+    }
+  } catch (err) {
+    showToast("Autopilot error: " + err, "error");
+  }
+}
+
 async function approveCampaign(id) {
   try {
     const res = await fetch(`${API_BASE}/api/campaigns/${id}/approve`, { method: "POST" });
@@ -1225,6 +1243,8 @@ async function loadSettings() {
     document.getElementById("input-safe-test-mode").checked = Boolean(cfg.safe_test_mode);
     const autoReplyEl = document.getElementById("input-auto-reply");
     if (autoReplyEl) autoReplyEl.checked = cfg.auto_reply_enabled !== false;
+    const autopilotEl = document.getElementById("input-autopilot-enabled");
+    if (autopilotEl) autopilotEl.checked = cfg.autopilot_enabled !== false;
     document.getElementById("input-smtp-host").value = cfg.smtp_host || "";
     document.getElementById("input-smtp-port").value = cfg.smtp_port || 587;
     document.getElementById("input-smtp-user").value = cfg.smtp_user || "";
@@ -1273,6 +1293,7 @@ async function saveOutreachSettings() {
     email_provider: document.getElementById("input-email-provider").value,
     safe_test_mode: document.getElementById("input-safe-test-mode").checked,
     auto_reply_enabled: document.getElementById("input-auto-reply") ? document.getElementById("input-auto-reply").checked : true,
+    autopilot_enabled: document.getElementById("input-autopilot-enabled") ? document.getElementById("input-autopilot-enabled").checked : true,
     smtp_host: document.getElementById("input-smtp-host").value.trim(),
     smtp_port: parseInt(document.getElementById("input-smtp-port").value) || 587,
     smtp_user: document.getElementById("input-smtp-user").value.trim(),

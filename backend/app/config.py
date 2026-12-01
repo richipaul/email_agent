@@ -1,12 +1,13 @@
+import json
+import os
 from pathlib import Path
 from typing import List, Union
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, field_validator
-import json
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 ROOT_DIR = BASE_DIR.parent
-DATA_DIR = ROOT_DIR / "data"
+DATA_DIR = Path("/tmp/prospectai_data") if os.environ.get("VERCEL") else (ROOT_DIR / "data")
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 class Settings(BaseSettings):
@@ -39,6 +40,8 @@ class Settings(BaseSettings):
     # Safety Controls (Mandatory)
     SAFE_TEST_MODE: bool = True
     AUTO_REPLY_ENABLED: bool = True
+    AUTOPILOT_ENABLED: bool = True
+    AUTOPILOT_HOUR: int = 0
     DEFAULT_DAILY_LIMIT: int = 20
     MAX_FOLLOW_UPS_PER_LEAD: int = 2
     MIN_FOLLOW_UP_DAYS: int = 3

@@ -87,8 +87,22 @@ class EmailGenerationAgent:
             )
             if is_generic_fallback:
                 contact = lead.contact_name or f"{lead.company_name} Team"
+                is_richi_web_pitch = "richi paul" in product.product_name.lower() or "website" in product.product_name.lower()
                 is_reviewer_pitch = "review" in product.product_name.lower() or "sample" in campaign.target_description.lower()
-                if is_reviewer_pitch:
+                if is_richi_web_pitch:
+                    subject = f"Free 2-min website + WhatsApp AI idea for {lead.company_name}"
+                    body = (
+                        f"Hi {contact},\n\n"
+                        f"I came across {lead.company_name} in {lead.location or 'your area'} — quick question: when customers message you on WhatsApp or visit your site after hours, do you have an automated way to reply and book them?\n\n"
+                        f"I'm Richi Paul, an independent website developer and AI automation builder. I build fast, modern websites and 24/7 AI assistants that automatically answer WhatsApp/customer questions and capture bookings when you're busy or closed.\n\n"
+                        f"I'd love to send over a free 2-minute concept/demo tailored specifically for {lead.company_name} — want me to share it?\n\n"
+                        f"Best regards,\n"
+                        f"Richi Paul\n"
+                        f"Website Developer | AI Automation Builder\n"
+                        f"Email: antrix.ai.18@gmail.com\n\n"
+                        f"P.S. If this isn't a priority right now, reply 'unsubscribe' and I won't follow up."
+                    )
+                elif is_reviewer_pitch:
                     is_dealer = lead.industry and "dealer" in lead.industry.lower()
                     subject = f"Student Tech Reviewer Inquiry: Laptop Review / Sample Unit — {lead.company_name}"
                     if is_dealer:

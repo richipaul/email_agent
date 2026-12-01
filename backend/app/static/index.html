@@ -493,10 +493,16 @@
             <h1 class="text-2xl font-bold tracking-tight text-white">Campaign Manager</h1>
             <p class="text-sm text-slate-400">Human-in-the-loop approvals, personalized email generator, and rate-limited outreach.</p>
           </div>
-          <button onclick="openCampaignModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-600/25">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-            <span>Create Campaign</span>
-          </button>
+          <div class="flex items-center gap-2">
+            <button onclick="runAutopilotNow()" class="flex items-center gap-2 px-3.5 h-8 rounded-lg text-xs font-medium bg-[#1a1e28] hover:bg-[#222736] text-[#4cc38a] border border-white/[0.08] transition-colors">
+              <i data-lucide="play" class="w-3.5 h-3.5"></i>
+              <span>Run autopilot now</span>
+            </button>
+            <button onclick="openCampaignModal()" class="flex items-center gap-2 px-3.5 h-8 rounded-lg text-xs font-medium bg-[#eef0f5] hover:bg-white text-[#0b0d14] transition-colors">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Create campaign</span>
+            </button>
+          </div>
         </div>
 
         <!-- Campaigns Cards Grid -->
@@ -729,6 +735,14 @@
                 <div class="text-[11px] text-slate-400">Automatically sends polite, executive-style replies to interested/info responses (never to opt-outs/rejections).</div>
               </div>
               <input type="checkbox" id="input-auto-reply" checked class="w-4 h-4 accent-emerald-500 cursor-pointer">
+            </div>
+
+            <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/50 border border-white/10">
+              <div>
+                <div class="text-xs font-semibold text-white">Daily 12:00 PM Autonomous Autopilot</div>
+                <div class="text-[11px] text-slate-400">Every day at 12:00 PM, generates drafts, scores quality (&ge;75/100), auto-approves, and dispatches up to daily limit.</div>
+              </div>
+              <input type="checkbox" id="input-autopilot-enabled" checked class="w-4 h-4 accent-emerald-500 cursor-pointer">
             </div>
 
             <div class="border-t border-white/10 pt-3 space-y-3">

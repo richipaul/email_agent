@@ -123,6 +123,7 @@ async def seed_initial_demo_data():
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from app.integrations.inbox_reader import sync_gmail_inbox
+from app.agents.autopilot import autopilot_orchestrator
 
 
 async def _scheduled_inbox_poll():
@@ -137,17 +138,61 @@ async def _scheduled_inbox_poll():
         logger.warning(f"[Inbox Poll] Error: {e}")
 
 
+async def _scheduled_daily_autopilot():
+    if not settings.AUTOPILOT_ENABLED or settings.SAFE_TEST_MODE:
+        return
+    try:
+        from datetime import datetime, timezone
+        now_local = datetime.now()
+        if now_local.hour < settings.AUTOPILOT_HOUR:
+            return
+        start_of_local_day_utc = now_local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        async with AsyncSessionLocal() as db:
+            ran_today = (await db.execute(
+                select(AgentLog).where(
+                    AgentLog.agent_name == "Autopilot Orchestrator",
+                    AgentLog.status == "success",
+                    AgentLog.created_at >= start_of_local_day_utc,
+                ).limit(1)
+            )).scalars().first()
+            if ran_today:
+                return
+            res = await autopilot_orchestrator.run_daily_cycle(db=db)
+            logger.info(f"[Daily Autopilot Catch-up] {res}")
+    except Exception as e:
+        logger.error(f"[Daily Autopilot] Error: {e}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import os
     logger.info("Initializing ProspectAI database...")
     await init_db()
     await seed_initial_demo_data()
-    scheduler = AsyncIOScheduler()
-    scheduler.add_job(_scheduled_inbox_poll, "interval", minutes=2, id="gmail_inbox_poll", replace_existing=True)
-    scheduler.start()
-    logger.info("ProspectAI backend started successfully (Gmail inbox auto-monitor active).")
+    scheduler = None
+    if not os.environ.get("VERCEL"):
+        scheduler = AsyncIOScheduler()
+        scheduler.add_job(_scheduled_inbox_poll, "interval", minutes=2, id="gmail_inbox_poll", replace_existing=True)
+        scheduler.add_job(
+            _scheduled_daily_autopilot,
+            "interval",
+            minutes=10,
+            next_run_time=None,
+            id="daily_autopilot_catchup",
+            replace_existing=True,
+        )
+        from datetime import datetime, timedelta
+        scheduler.add_job(
+            _scheduled_daily_autopilot,
+            "date",
+            run_date=datetime.now() + timedelta(seconds=15),
+            id="daily_autopilot_startup_check",
+        )
+        scheduler.start()
+        logger.info(f"ProspectAI backend started (Inbox poll: 2m | Autopilot catch-up after {settings.AUTOPILOT_HOUR:02d}:00).")
     yield
-    scheduler.shutdown(wait=False)
+    if scheduler:
+        scheduler.shutdown(wait=False)
     logger.info("ProspectAI backend shutting down.")
 
 app = FastAPI(

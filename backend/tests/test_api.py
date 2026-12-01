@@ -64,7 +64,8 @@ async def test_leads_api_and_discovery():
         assert qualified_lead["qualification_score"] >= 0.0
 
 @pytest.mark.asyncio
-async def test_campaign_workflow_and_outreach():
+async def test_campaign_workflow_and_outreach(monkeypatch):
+    monkeypatch.setattr("app.config.settings.SAFE_TEST_MODE", True)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         # Create product for campaign
         prod_resp = await client.post("/api/products", json={

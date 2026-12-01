@@ -13,6 +13,7 @@ from app.schemas.campaign import CampaignCreate, CampaignUpdate, CampaignRespons
 from app.agents.email_generation import email_generation_agent
 from app.agents.email_outreach import email_outreach_agent
 from app.agents.follow_up import follow_up_agent
+from app.agents.autopilot import lead_matches_campaign
 
 router = APIRouter(prefix="/api/campaigns", tags=["Campaigns"])
 
@@ -201,8 +202,8 @@ async def generate_campaign_emails(campaign_id: int, max_drafts: Optional[int] =
 
     draft_limit = max_drafts or campaign.daily_limit or 25
 
-    # Select leads that meet or exceed the campaign qualification score
-    # and don't already have an email drafted for this campaign
+    # Select leads that meet or exceed the campaign qualification score,
+    # match the campaign vertical, and don't already have an email in this campaign
     subquery = select(Email.lead_id).where(Email.campaign_id == campaign_id)
     leads_query = (
         select(Lead)
@@ -210,9 +211,9 @@ async def generate_campaign_emails(campaign_id: int, max_drafts: Optional[int] =
             Lead.qualification_score >= campaign.min_qualification_score,
             Lead.id.not_in(subquery)
         )
-        .limit(draft_limit)
     )
-    eligible_leads = (await db.execute(leads_query)).scalars().all()
+    candidate_leads = (await db.execute(leads_query)).scalars().all()
+    eligible_leads = [l for l in candidate_leads if lead_matches_campaign(l, campaign)][:draft_limit]
 
     generated_emails = []
     for lead in eligible_leads:

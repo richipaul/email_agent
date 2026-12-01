@@ -6,8 +6,15 @@ from sqlalchemy import select, desc, func
 from app.database import get_db
 from app.models.audit import AgentLog
 from app.schemas.agent import AgentStatus, AgentLogResponse, AgentControlRequest
+from app.agents.autopilot import autopilot_orchestrator
 
 router = APIRouter(prefix="/api/agents", tags=["Agents"])
+
+
+@router.post("/autopilot/run")
+async def trigger_autopilot_now(db: AsyncSession = Depends(get_db)):
+    """Manually triggers the autonomous generate -> rate/approve -> dispatch -> follow-up cycle."""
+    return await autopilot_orchestrator.run_daily_cycle(db=db, force=True)
 
 AGENTS_METADATA = [
     {"name": "lead_discovery", "display_name": "Lead Discovery Agent", "role": "Autonomous prospect scraper and business directory searcher"},
