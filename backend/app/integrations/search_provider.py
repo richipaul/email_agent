@@ -100,26 +100,54 @@ class SearchProvider:
 
         return output.getvalue()
 
-    async def _extract_real_email(self, client: httpx.AsyncClient, base_url: str) -> str:
-        """Fetches homepage and /contact pages to find a real, publicly listed business email."""
+    async def _extract_real_email_and_seo(self, client: httpx.AsyncClient, base_url: str) -> tuple[str, str]:
+        """Fetches homepage and /contact pages to find the best ranked public email and run a quick SEO/UX audit."""
         email_re = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
-        ignored_parts = ("example.com", "sentry.io", "wixpress.com", ".png", ".jpg", ".jpeg", ".webp", ".svg", "noreply", "no-reply", "donotreply")
+        ignored_parts = (
+            "example.com", "sentry.io", "wixpress.com", ".png", ".jpg", ".jpeg", ".webp", ".svg",
+            "noreply", "no-reply", "donotreply", "careers@", "jobs@", "hr@", "billing@",
+            "accounts@", "privacy@", "legal@", "webmaster@", "abuse@", "postmaster@"
+        )
         base = base_url.rstrip("/")
-        for path in ("", "/contact", "/contact-us", "/about"):
+        candidates = []
+        seo_notes = []
+        for idx, path in enumerate(("", "/contact", "/contact-us", "/about")):
             try:
                 resp = await client.get(f"{base}{path}", timeout=6.0)
                 if resp.status_code != 200:
                     continue
+                if idx == 0:
+                    html_lower = resp.text.lower()
+                    if "<meta name=\"description\"" not in html_lower and "name='description'" not in html_lower:
+                        seo_notes.append("missing Google meta description")
+                    if "viewport" not in html_lower:
+                        seo_notes.append("missing mobile viewport tag")
+                    if "wa.me/" not in html_lower and "whatsapp" not in html_lower:
+                        seo_notes.append("no instant WhatsApp/chat widget for after-hours leads")
+                    if base.startswith("http://"):
+                        seo_notes.append("not using HTTPS")
                 for match in email_re.findall(resp.text):
-                    candidate = match.strip().lower()
-                    if any(bad in candidate for bad in ignored_parts):
+                    c = match.strip().lower()
+                    if any(bad in c for bad in ignored_parts) or len(c) > 80:
                         continue
-                    if len(candidate) > 80:
-                        continue
-                    return candidate
+                    if c not in candidates:
+                        candidates.append(c)
             except Exception:
                 continue
-        return ""
+
+        def _rank(addr: str) -> int:
+            local = addr.split("@", 1)[0]
+            if local in ("info", "support", "admin", "help"):
+                return 4
+            if local in ("sales", "marketing", "pr", "media", "enquiries", "enquiry"):
+                return 3
+            if local in ("hello", "contact", "office", "hi", "team", "founder"):
+                return 2
+            return 1  # Personal/named email (highest reply rate)
+
+        found_email = min(candidates, key=_rank) if candidates else ""
+        seo_summary = "; ".join(seo_notes[:2]) if seo_notes else "could capture more after-hours leads with a WhatsApp/AI booking assistant"
+        return found_email, seo_summary
 
     async def discover_companies(
         self,
@@ -128,7 +156,7 @@ class SearchProvider:
         location: Optional[str] = None,
         max_results: int = 10
     ) -> List[Dict[str, Any]]:
-        """Searches public business directories and extracts real, publicly listed business emails."""
+        """Searches public business websites, skips directories/aggregators, extracts real emails & SEO issues."""
         from urllib.parse import quote_plus, parse_qs, urlparse, unquote
         search_terms = [query]
         if industry:
@@ -136,6 +164,13 @@ class SearchProvider:
         if location:
             search_terms.append(location)
         full_query = " ".join(search_terms)
+
+        blocked_domains = (
+            "indiamart.com", "justdial.com", "sulekha.com", "getdistributors.com",
+            "tradeindia.com", "magicbricks.com", "99acres.com", "housing.com",
+            "yellowpages", "urbanpro.com", "facebook.com", "instagram.com",
+            "linkedin.com", "youtube.com", "wikipedia.org", "quora.com", "reddit.com",
+        )
 
         discovered = []
         seen_emails = set()
@@ -150,7 +185,7 @@ class SearchProvider:
                     soup = BeautifulSoup(resp.text, "html.parser")
                     results = soup.find_all("div", class_="result")
 
-                    for r in results[: max_results * 2]:
+                    for r in results[: max_results * 3]:
                         if len(discovered) >= max_results:
                             break
                         title_tag = r.find("a", class_="result__a")
@@ -168,19 +203,28 @@ class SearchProvider:
                             continue
 
                         parsed = urlparse(raw_href)
+                        netloc = parsed.netloc.lower()
+                        if any(b in netloc for b in blocked_domains):
+                            continue
+
                         root_url = f"{parsed.scheme}://{parsed.netloc}"
-                        real_email = await self._extract_real_email(client, root_url)
+                        real_email, seo_note = await self._extract_real_email_and_seo(client, root_url)
                         if not real_email or real_email in seen_emails:
                             continue
                         seen_emails.add(real_email)
 
-                        clean_company = re.sub(r"(\s*[-|–].*|\s*Inc\.?|\s*LLC|\s*Pvt\.? Ltd\.?)$", "", title).strip()
+                        clean_company = re.sub(r"(\s*[-|–:].*|\s*Inc\.?|\s*LLC|\s*Pvt\.? Ltd\.?)$", "", title).strip()
+                        # If scraped title looks like a generic SEO list or "Home", derive clean brand name from domain
+                        if not clean_company or clean_company.lower() in ("home", "welcome", "index", "contact", "contact us") or clean_company.count(",") >= 2 or len(clean_company) > 55:
+                            brand_part = netloc.replace("www.", "").split(".")[0]
+                            clean_company = brand_part.replace("-", " ").replace("_", " ").title()
+
                         discovered.append({
-                            "company_name": clean_company or title,
+                            "company_name": clean_company,
                             "website": root_url,
                             "industry": industry or "Business Services",
                             "location": location or "India",
-                            "company_description": snippet or f"Discovered business matching: {query}",
+                            "company_description": f"SEO/UX check: {seo_note}. {snippet[:140]}",
                             "business_email": real_email,
                             "contact_name": "Team",
                             "contact_role": "Owner / Management",

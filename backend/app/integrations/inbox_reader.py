@@ -2,6 +2,7 @@ import asyncio
 import email
 import imaplib
 import logging
+import re
 from email.header import decode_header
 from email.utils import parseaddr
 from typing import Dict, Any, List
@@ -12,6 +13,7 @@ from app.config import settings
 from app.models.lead import Lead
 from app.models.email import Email as OutboundEmail
 from app.models.conversation import Conversation
+from app.models.suppression import SuppressionList
 from app.models.audit import CampaignEvent, AgentLog
 from app.agents.reply_management import reply_management_agent
 
@@ -123,6 +125,21 @@ async def sync_gmail_inbox(db: AsyncSession, max_messages: int = 35) -> Dict[str
         body = item["body"]
 
         if not from_email or from_email == own_email:
+            continue
+
+        # Auto-suppress bounced recipient addresses from mailer-daemon notices
+        if "mailer-daemon" in from_email or "postmaster" in from_email:
+            if any(b in body.lower() for b in ("address not found", "message not delivered", "550 5.1.1", "user unknown", "does not exist")):
+                for bounced_addr in set(re.findall(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", body)):
+                    b_addr = bounced_addr.lower()
+                    if b_addr == own_email or "googlemail.com" in b_addr or "google.com" in b_addr:
+                        continue
+                    matched_lead = email_to_lead.get(b_addr)
+                    if matched_lead:
+                        matched_lead.lead_status = "bounced"
+                        if not (await db.execute(select(SuppressionList).where(SuppressionList.email_address == b_addr).limit(1))).scalars().first():
+                            db.add(SuppressionList(email_address=b_addr, reason="Auto-suppressed from Gmail bounce notice"))
+                            await db.commit()
             continue
 
         # Skip already-ingested Gmail Message-IDs

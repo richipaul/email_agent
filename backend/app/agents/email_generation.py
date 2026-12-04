@@ -89,19 +89,69 @@ class EmailGenerationAgent:
                 contact = lead.contact_name or f"{lead.company_name} Team"
                 is_richi_web_pitch = "richi paul" in product.product_name.lower() or "website" in product.product_name.lower()
                 is_reviewer_pitch = "review" in product.product_name.lower() or "sample" in campaign.target_description.lower()
-                if is_richi_web_pitch:
-                    subject = f"Free 2-min website + WhatsApp AI idea for {lead.company_name}"
-                    body = (
-                        f"Hi {contact},\n\n"
-                        f"I came across {lead.company_name} in {lead.location or 'your area'} — quick question: when customers message you on WhatsApp or visit your site after hours, do you have an automated way to reply and book them?\n\n"
-                        f"I'm Richi Paul, an independent website developer and AI automation builder. I build fast, modern websites and 24/7 AI assistants that automatically answer WhatsApp/customer questions and capture bookings when you're busy or closed.\n\n"
-                        f"I'd love to send over a free 2-minute concept/demo tailored specifically for {lead.company_name} — want me to share it?\n\n"
-                        f"Best regards,\n"
-                        f"Richi Paul\n"
-                        f"Website Developer | AI Automation Builder\n"
-                        f"Email: antrix.ai.18@gmail.com\n\n"
-                        f"P.S. If this isn't a priority right now, reply 'unsubscribe' and I won't follow up."
-                    )
+                if email_type.startswith("follow_up"):
+                    if is_richi_web_pitch:
+                        subject = f"Re: Quick note on {lead.company_name}'s website"
+                        body = (
+                            f"Hi {contact},\n\n"
+                            f"Just floating this back up in case it got buried — I noticed {lead.company_name}'s site could capture more leads with a quick SEO fix and an automated WhatsApp/booking reply when you're away.\n\n"
+                            f"Worth sending over a 2-bullet breakdown?\n\n"
+                            f"Richi Paul\n"
+                            f"(Reply 'no thanks' if not relevant.)"
+                        )
+                    elif is_reviewer_pitch:
+                        subject = f"Re: Student Developer / Review Inquiry — {lead.company_name}"
+                        body = (
+                            f"Hi {contact},\n\n"
+                            f"Just following up briefly on my note below — would {lead.company_name} be open to a student evaluation/sample collaboration, or is there a specific contact I should reach out to?\n\n"
+                            f"Thank you for your time!\nRichi Paul\nantrix.ai.18@gmail.com"
+                        )
+                    else:
+                        subject = f"Re: {lead.company_name}"
+                        body = f"Hi {contact},\n\nJust following up briefly on my previous note. Let me know if this is worth a quick look.\n\nBest,\nRichi Paul"
+                elif is_richi_web_pitch:
+                    seo_obs = "visitors don't have an instant WhatsApp or AI booking option after hours"
+                    if lead.company_description and "seo/ux check:" in lead.company_description.lower():
+                        extracted = lead.company_description.split("SEO/UX check:", 1)[1].split(".", 1)[0].strip()
+                        if extracted:
+                            seo_obs = extracted
+                    variant = lead.id % 4
+                    if variant == 0:
+                        subject = f"Quick note on {lead.company_name}'s website"
+                        body = (
+                            f"Hi {contact},\n\n"
+                            f"I was looking at {lead.company_name}'s site ({lead.website or 'online'}) and noticed it is {seo_obs}.\n\n"
+                            f"I'm Richi Paul, an independent web developer and AI builder. I help local businesses fix small SEO/speed gaps and add a 24/7 WhatsApp & customer-reply AI agent so you never miss inquiries when you're busy or closed.\n\n"
+                            f"Want me to send a quick 2-bullet breakdown for {lead.company_name}?\n\n"
+                            f"Richi Paul\nWeb & AI Automation Builder\n\n(Reply 'no thanks' if not relevant.)"
+                        )
+                    elif variant == 1:
+                        subject = f"{lead.company_name} — after-hours WhatsApp & web leads"
+                        body = (
+                            f"Hi {contact},\n\n"
+                            f"Quick question for {lead.company_name}: when a customer messages or checks your site ({lead.website or 'online'}) after hours, do you have an automated way to reply and book them?\n\n"
+                            f"While checking your site I also spotted a small fix ({seo_obs}). I'm Richi Paul — I build fast websites and 24/7 WhatsApp/support AI agents for growing businesses.\n\n"
+                            f"Open to seeing a 2-minute idea tailored to {lead.company_name}?\n\n"
+                            f"Richi Paul\n(Reply 'no thanks' if not a priority.)"
+                        )
+                    elif variant == 2:
+                        subject = f"Spotted a quick SEO & lead fix for {lead.company_name}"
+                        body = (
+                            f"Hi {contact},\n\n"
+                            f"I checked {lead.company_name}'s website today and noticed it is {seo_obs}.\n\n"
+                            f"Fixing that alongside a lightweight AI assistant that answers routine customer questions on WhatsApp or your site 24/7 usually helps local teams convert more visitors without extra staff time.\n\n"
+                            f"I'm Richi Paul, an independent web & AI automation developer. Should I send over a short 2-line suggestion?\n\n"
+                            f"Richi Paul\n(Reply 'no thanks' anytime.)"
+                        )
+                    else:
+                        subject = f"Question about {lead.company_name}'s online inquiries"
+                        body = (
+                            f"Hi {contact},\n\n"
+                            f"I came across {lead.company_name} ({lead.industry or 'local business'}) and noticed on your site that it is {seo_obs}.\n\n"
+                            f"I'm Richi Paul — I help businesses modernize their websites and set up AI agents that reply to customers on WhatsApp and web chat automatically when the team is unavailable.\n\n"
+                            f"Would seeing a quick example for {lead.company_name} be helpful?\n\n"
+                            f"Richi Paul\n(Reply 'no thanks' if not relevant.)"
+                        )
                 elif is_reviewer_pitch:
                     is_dealer = lead.industry and "dealer" in lead.industry.lower()
                     subject = f"Student Tech Reviewer Inquiry: Laptop Review / Sample Unit — {lead.company_name}"

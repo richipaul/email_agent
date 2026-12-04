@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import random
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -184,14 +186,22 @@ class EmailOutreachAgent:
             )
         )).scalar() or 0
 
-        remaining_today = max(0, daily_cap - sent_today)
+        global_sent_today = (await db.execute(
+            select(func.count(Email.id)).where(
+                Email.sending_status == "sent",
+                Email.sent_at >= start_of_today
+            )
+        )).scalar() or 0
+
+        global_cap = max(settings.DEFAULT_DAILY_LIMIT, daily_cap)
+        remaining_today = max(0, min(daily_cap - sent_today, global_cap - global_sent_today))
         if remaining_today == 0:
             return {
                 "status": "daily_limit_reached",
                 "campaign_id": campaign_id,
                 "dispatched": 0,
                 "total_evaluated": 0,
-                "message": f"Daily limit of {daily_cap} emails already reached today ({sent_today} sent)."
+                "message": f"Daily limit reached ({sent_today}/{daily_cap} campaign, {global_sent_today}/{global_cap} global)."
             }
 
         # Query approved emails pending dispatch
@@ -206,7 +216,10 @@ class EmailOutreachAgent:
         emails = (await db.execute(emails_query)).scalars().all()
 
         dispatched_count = 0
-        for em in emails:
+        for idx, em in enumerate(emails):
+            if idx > 0 and not settings.SAFE_TEST_MODE and settings.EMAIL_PROVIDER != "test_mode":
+                # Human-paced jitter between live SMTP sends to protect Gmail sender reputation
+                await asyncio.sleep(random.uniform(6.0, 12.0))
             await self.send_single_approved_email(db, em)
             if em.sending_status == "sent":
                 dispatched_count += 1
